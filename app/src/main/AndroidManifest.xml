@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application
+        android:allowBackup="false"
+        android:label="OPPO Watch Audio Bridge"
+        android:supportsRtl="true">
+        <meta-data
+            android:name="xposeddescription"
+            android:value="Bridge Xiaomi InCallUI and OPPO Health so OPPO Watch can control phone call audio routes" />
+        <meta-data
+            android:name="xposedminversion"
+            android:value="102" />
+    </application>
+</manifest>
