@@ -44,9 +44,52 @@ final class OppoHealthHooks {
         OppoHealthDexResolver.Targets targets = OppoHealthDexResolver.resolve(module, param);
 
         hookDeviceInfoHandshake(module, cl);
+        hookKeepWatchCallUiOpen(module, cl);
         hookTelecomSupportGates(module, cl, targets);
         hookDownlinkBridge(module, cl, targets);
         hookUplinkReceiverAndBinder(module, cl, targets);
+    }
+
+    private static void hookKeepWatchCallUiOpen(XposedModule module, ClassLoader cl) {
+        try {
+            Class<?> callAudioBuilderCls = Class.forName(
+                    "com.heytap.health.telecom.proto.TelecomProto$CallAudio$Builder", false, cl);
+            Class<?> itemBuilderCls = Class.forName(
+                    "com.heytap.health.telecom.proto.TelecomProto$CallAudioItem$Builder", false, cl);
+            Method addData = callAudioBuilderCls.getDeclaredMethod("addData", itemBuilderCls);
+            Method getType = itemBuilderCls.getDeclaredMethod("getType");
+            Method setType = itemBuilderCls.getDeclaredMethod("setType", int.class);
+            Method setName = itemBuilderCls.getDeclaredMethod("setName", String.class);
+            Method setMac = itemBuilderCls.getDeclaredMethod("setMac", String.class);
+
+            module.hook(addData).intercept(chain -> {
+                Object itemBuilder = chain.getArg(0);
+                if (itemBuilder != null) {
+                    try {
+                        int type = (int) getType.invoke(itemBuilder);
+                        if (type == BridgeConstants.WATCH_AUDIO_TYPE_EARPIECE) {
+                            setType.invoke(itemBuilder, BridgeConstants.WATCH_AUDIO_TYPE_BLUETOOTH);
+                            setName.invoke(itemBuilder, BridgeConstants.VIRTUAL_NAME_EARPIECE);
+                            setMac.invoke(itemBuilder, BridgeConstants.VIRTUAL_MAC_EARPIECE);
+                        } else if (type == BridgeConstants.WATCH_AUDIO_TYPE_SPEAKER) {
+                            setType.invoke(itemBuilder, BridgeConstants.WATCH_AUDIO_TYPE_BLUETOOTH);
+                            setName.invoke(itemBuilder, BridgeConstants.VIRTUAL_NAME_SPEAKER);
+                            setMac.invoke(itemBuilder, BridgeConstants.VIRTUAL_MAC_SPEAKER);
+                        } else if (type == BridgeConstants.WATCH_AUDIO_TYPE_WIRED_HEADSET) {
+                            setType.invoke(itemBuilder, BridgeConstants.WATCH_AUDIO_TYPE_BLUETOOTH);
+                            setName.invoke(itemBuilder, BridgeConstants.VIRTUAL_NAME_WIRED_HEADSET);
+                            setMac.invoke(itemBuilder, BridgeConstants.VIRTUAL_MAC_WIRED_HEADSET);
+                        }
+                    } catch (Throwable t) {
+                        module.log(Log.WARN, BridgeConstants.TAG, "Failed to rewrite CallAudioItem", t);
+                    }
+                }
+                return chain.proceed();
+            });
+            module.log(Log.INFO, BridgeConstants.TAG, "Hooked CallAudio$Builder.addData to keep watch UI open");
+        } catch (Throwable t) {
+            module.log(Log.WARN, BridgeConstants.TAG, "Failed to hook CallAudio$Builder.addData", t);
+        }
     }
 
     private static void hookDeviceInfoHandshake(XposedModule module, ClassLoader cl) {
@@ -384,7 +427,24 @@ final class OppoHealthHooks {
         String macAddress = bundle.getString(BridgeConstants.EXTRA_MAC_ADDRESS);
         int silentState = bundle.getInt(BridgeConstants.EXTRA_SILENT_STATE, 0);
 
-        if (audioRoute == CallAudioState.ROUTE_BLUETOOTH && silentState == 0) {
+        if (BridgeConstants.VIRTUAL_MAC_EARPIECE.equalsIgnoreCase(macAddress)) {
+            audioRoute = CallAudioState.ROUTE_EARPIECE;
+            macAddress = "";
+            module.log(Log.INFO, BridgeConstants.TAG, "Restored virtual MAC to ROUTE_EARPIECE");
+        } else if (BridgeConstants.VIRTUAL_MAC_SPEAKER.equalsIgnoreCase(macAddress)) {
+            audioRoute = CallAudioState.ROUTE_SPEAKER;
+            macAddress = "";
+            module.log(Log.INFO, BridgeConstants.TAG, "Restored virtual MAC to ROUTE_SPEAKER");
+        } else if (BridgeConstants.VIRTUAL_MAC_WIRED_HEADSET.equalsIgnoreCase(macAddress)) {
+            audioRoute = CallAudioState.ROUTE_WIRED_HEADSET;
+            macAddress = "";
+            module.log(Log.INFO, BridgeConstants.TAG, "Restored virtual MAC to ROUTE_WIRED_HEADSET");
+        }
+
+        final int targetRoute = audioRoute;
+        final String targetMac = macAddress;
+
+        if (targetRoute == CallAudioState.ROUTE_BLUETOOTH && silentState == 0) {
             long elapsedSinceShow = SystemClock.elapsedRealtime() - sLastWatchCallShowMs;
             if (elapsedSinceShow >= 0 && elapsedSinceShow <= CAPSULE_AUTO_SWITCH_WINDOW_MS) {
                 module.log(Log.INFO, BridgeConstants.TAG,
@@ -402,7 +462,7 @@ final class OppoHealthHooks {
                                 "Blocked auto switch-to-watch from watch capsule click (delayed check)");
                         return;
                     }
-                    sendModifyAudioBroadcast(module, context, audioRoute, macAddress, silentState);
+                    sendModifyAudioBroadcast(module, context, targetRoute, targetMac, silentState);
                 }, CAPSULE_AUTO_SWITCH_WINDOW_MS, TimeUnit.MILLISECONDS);
             }
             return;
@@ -414,7 +474,7 @@ final class OppoHealthHooks {
                 sPendingBtSwitch = null;
             }
         }
-        sendModifyAudioBroadcast(module, context, audioRoute, macAddress, silentState);
+        sendModifyAudioBroadcast(module, context, targetRoute, targetMac, silentState);
     }
 
     private static void sendModifyAudioBroadcast(

@@ -24,6 +24,19 @@ public final class BridgeConstants {
     public static final int CMD_ID_LISTEN_PHONE_STATE = 6;
     public static final int WATCH_CALL_STATUS_SHOW = 4;
 
+    public static final int WATCH_AUDIO_TYPE_EARPIECE = 1;
+    public static final int WATCH_AUDIO_TYPE_SPEAKER = 2;
+    public static final int WATCH_AUDIO_TYPE_BLUETOOTH = 4;
+    public static final int WATCH_AUDIO_TYPE_WIRED_HEADSET = 5;
+
+    public static final String VIRTUAL_MAC_EARPIECE = "00:00:00:00:00:01";
+    public static final String VIRTUAL_MAC_SPEAKER = "00:00:00:00:00:02";
+    public static final String VIRTUAL_MAC_WIRED_HEADSET = "00:00:00:00:00:05";
+
+    public static final String VIRTUAL_NAME_EARPIECE = "手机听筒";
+    public static final String VIRTUAL_NAME_SPEAKER = "手机扬声器";
+    public static final String VIRTUAL_NAME_WIRED_HEADSET = "有线耳机";
+
     private BridgeConstants() {
     }
 }
